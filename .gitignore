@@ -1,0 +1,5 @@
+demo-out/
+*.tmp
+arena-state.json
+__pycache__/
+.zarena/

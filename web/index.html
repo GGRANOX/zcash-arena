@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zcash Arena</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e8eaf0; --muted:#8a93a6; --gold:#f4b728; --ok:#4cc38a; --bad:#ef5b5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 Inter, system-ui, sans-serif; }
+  header { padding:20px 28px; border-bottom:1px solid var(--line); display:flex; gap:24px; align-items:baseline; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; } h1 span { color:var(--gold); }
+  .stat { color:var(--muted); } .stat b { color:var(--text); font-weight:600; }
+  main { padding:20px 28px; display:grid; grid-template-columns: 2fr 1fr; gap:20px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { margin:0 0 12px; font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; } td, th { text-align:left; padding:8px 6px; border-top:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; border-top:none; }
+  code { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size:13px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
+  .ev { font-family:"DejaVu Sans Mono", monospace; font-size:12.5px; padding:3px 0; border-top:1px solid var(--line); }
+  .ev .k { display:inline-block; width:64px; color:var(--gold); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Zcash <span>Arena</span></h1>
+  <div class="stat">block <b id="height">…</b></div>
+  <div class="stat">stakes <b id="stakes">…</b> TAZ</div>
+  <div class="stat">reveal window <b id="rwin">…</b> blocks</div>
+  <div class="stat">arena <code id="addr">…</code></div>
+</header>
+<main>
+  <section>
+    <h2>Matches</h2>
+    <table><thead><tr><th>Match</th><th>Stake</th><th>Player A</th><th>Player B</th><th>Result</th><th>Payout tx</th></tr></thead>
+    <tbody id="matches"><tr><td colspan="6" class="muted">No matches yet.</td></tr></tbody></table>
+    <p class="muted">Players are shown only by their commitment. Payout addresses, salts and amounts on chain stay shielded.</p>
+  </section>
+  <section>
+    <h2>Arena log</h2>
+    <div id="events"></div>
+  </section>
+</main>
+<script>
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const short = s => s ? esc(s.slice(0, 10)) + "…" : "";
+function player(p) {
+  const mv = p.revealed ? `<span class="ok">${esc(p.revealed)}</span>` : `<span class="muted">hidden</span>`;
+  const bad = p.bad_reveals ? ` <span class="bad">${p.bad_reveals} bad reveal</span>` : "";
+  return `<code>${short(p.commit)}</code><br>${mv}${bad}`;
+}
+async function refresh() {
+  try {
+    const s = await (await fetch("/api/state")).json();
+    height.textContent = s.height; stakes.textContent = s.stakes.join(" / ");
+    rwin.textContent = s.reveal_window; addr.textContent = s.arena_address.slice(0, 18) + "…";
+    matches.innerHTML = s.matches.length ? s.matches.map(m => `<tr>
+      <td><code>${esc(m.id)}</code><br><span class="muted">blocks ${m.height}–${m.deadline}</span></td>
+      <td>${(m.stake / 1e8).toFixed(3)}</td><td>${player(m.players[0])}</td><td>${player(m.players[1])}</td>
+      <td>${m.status === "open" ? '<span class="muted">waiting for reveals</span>' : esc(m.outcome)}</td>
+      <td><code>${short(m.settle_txid)}</code></td></tr>`).join("") :
+      `<tr><td colspan="6" class="muted">No matches yet.</td></tr>`;
+    events.innerHTML = s.events.slice().reverse().map(e =>
+      `<div class="ev"><span class="k">${esc(e.kind)}</span>#${e.height} ${esc(e.text)}</div>`).join("");
+  } catch (e) { /* host restarting */ }
+}
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>
